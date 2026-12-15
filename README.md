@@ -16,6 +16,20 @@
 
 PLAY does not require an account, backend, cloud storage, analytics, or an internet connection for local playback. Imported document URIs are accessed through Android's document provider permissions. A reference can become unavailable if its source file is moved, deleted, or its access permission is revoked.
 
+## Current implementation status
+
+The first Android MVP is in the repository:
+
+- Home and Library screens with multi-select local video import.
+- Persisted read-URI permissions for selected document providers.
+- Local playback using Media3 ExoPlayer.
+- Dark, Light, and System theme selection.
+- Basic mute and playback-speed controls.
+- Playback position saved locally when leaving the player.
+- GitHub Actions workflow configured to build a debug APK.
+
+Still planned: Room-backed library metadata, playlists, subtitle file selection, gesture controls, robust missing-file relinking, and expanded playback settings. The current MVP is not feature-complete.
+
 ## Tech stack
 
 - Kotlin
