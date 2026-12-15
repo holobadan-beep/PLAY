@@ -56,6 +56,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 
@@ -335,19 +336,31 @@ private fun VideoCard(video: LocalVideo, onClick: () -> Unit) {
     }
 }
 
+@OptIn(UnstableApi::class)
 @Composable
 private fun VideoScreen(video: LocalVideo, onBack: () -> Unit) {
     val context = LocalContext.current
+    val preferences = remember {
+        context.getSharedPreferences("play_library", Context.MODE_PRIVATE)
+    }
+    var muted by remember(video.uri) { mutableStateOf(false) }
+    var speed by remember(video.uri) { mutableStateOf(1f) }
     val player = remember(video.uri) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(video.uri))
+            seekTo(preferences.getLong("position_${video.uri}", 0L))
             prepare()
             playWhenReady = true
         }
     }
 
-    DisposableEffect(player) {
-        onDispose { player.release() }
+    DisposableEffect(player, video.uri) {
+        onDispose {
+            preferences.edit()
+                .putLong("position_${video.uri}", player.currentPosition)
+                .apply()
+            player.release()
+        }
     }
 
     Column(Modifier.fillMaxSize().background(Color.Black)) {
@@ -375,12 +388,32 @@ private fun VideoScreen(video: LocalVideo, onBack: () -> Unit) {
             update = { it.player = player },
             modifier = Modifier.fillMaxWidth().weight(1f)
         )
-        Text(
-            "Playback is local. More player controls are being built.",
-            color = Color.LightGray,
-            style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.align(Alignment.CenterHorizontally).padding(12.dp)
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedButton(
+                onClick = {
+                    muted = !muted
+                    player.volume = if (muted) 0f else 1f
+                },
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(if (muted) "Unmute" else "Mute")
+            }
+            OutlinedButton(
+                onClick = {
+                    val speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
+                    val nextIndex = (speeds.indexOf(speed).coerceAtLeast(0) + 1) % speeds.size
+                    speed = speeds[nextIndex]
+                    player.setPlaybackSpeed(speed)
+                },
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("${speed}x")
+            }
+        }
     }
 }
 
