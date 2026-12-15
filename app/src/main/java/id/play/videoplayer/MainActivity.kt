@@ -100,8 +100,23 @@ private fun PlayApp() {
                 videos.add(LocalVideo(file, file.name.substringAfter('_', file.name)))
             }
         }
+
+        // Migrate entries saved by the earlier URI-reference MVP when access is still available.
+        val legacyUris = preferences.getStringSet("video_uris", emptySet()).orEmpty()
+        legacyUris.forEach { raw ->
+            val migrated = runCatching {
+                withContext(Dispatchers.IO) {
+                    copyVideoToPrivateStorage(context, Uri.parse(raw))
+                }
+            }.getOrNull()
+            if (migrated != null && videos.none { it.file.absolutePath == migrated.first.absolutePath }) {
+                videos.add(LocalVideo(migrated.first, migrated.second))
+            }
+        }
+
         preferences.edit()
             .putStringSet("video_files", videos.map { it.file.absolutePath }.toSet())
+            .remove("video_uris")
             .apply()
     }
 
