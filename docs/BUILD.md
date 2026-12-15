@@ -3,20 +3,21 @@
 ## Requirements
 
 - JDK 17
+- Gradle 9.6.0
 - Android SDK Platform 37
-- Gradle 9.6.0 (the GitHub Actions workflow installs this version)
 
 ## Android Studio
 
-1. Clone this repository.
-2. Open the project root in Android Studio.
+1. Open this repository in Android Studio.
+2. Configure the Gradle distribution as a local Gradle 9.6.0 installation.
 3. Install Android SDK Platform 37 when prompted.
-4. Sync Gradle.
-5. Run the `:app` configuration on an Android device or emulator.
+4. Sync the project and run the `:app` configuration on a device or emulator.
+
+This repository currently does not include the binary Gradle Wrapper JAR. The GitHub Actions workflow installs the pinned Gradle version directly.
 
 ## Command line
 
-With Android SDK environment variables configured:
+With JDK 17 and Android SDK environment variables configured:
 
 ```bash
 gradle --no-daemon :app:assembleDebug
