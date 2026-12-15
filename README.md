@@ -6,7 +6,7 @@
 
 - Play video files stored locally on the device.
 - Import multiple videos through Android's Storage Access Framework.
-- Keep URI references instead of duplicating video files.
+- Copy imported videos into app-private storage so they remain available if the gallery original is deleted.
 - Provide Dark, Light, and System appearance modes.
 - Support playback speed, seeking, mute, subtitles, and touch gestures.
 - Remember playback positions and organize videos into playlists.
@@ -14,14 +14,15 @@
 
 ## Privacy
 
-PLAY does not require an account, backend, cloud storage, analytics, or an internet connection for local playback. Imported document URIs are accessed through Android's document provider permissions. A reference can become unavailable if its source file is moved, deleted, or its access permission is revoked.
+PLAY does not require an account, backend, cloud storage, analytics, or an internet connection for local playback. When a user imports a video, PLAY copies it into the app's private files directory. The copy remains available offline and is independent of the original gallery file. Copies are removed if the app is uninstalled or its app data is cleared.
 
 ## Current implementation status
 
 The first Android MVP is in the repository:
 
 - Home and Library screens with multi-select local video import.
-- Persisted read-URI permissions for selected document providers.
+- Imported videos copied into app-private storage; playback uses the private copy.
+- Video library paths and playback positions persisted locally.
 - Local playback using Media3 ExoPlayer.
 - Dark, Light, and System theme selection.
 - Basic mute and playback-speed controls.
@@ -46,7 +47,7 @@ GitHub Actions also builds a debug APK on pushes and pull requests to `main`.
 
 ## Minimum Android version
 
-Android 6.0 (API 23).
+Android 7.0 (API 24).
 
 ## License
 

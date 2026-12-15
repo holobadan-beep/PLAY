@@ -6,7 +6,9 @@
 - Jetpack Compose for the library, navigation, and settings surfaces.
 - AndroidX Media3 ExoPlayer for local video playback.
 - Android Storage Access Framework via OpenMultipleDocuments for multi-select imports.
-- Persisted URI read permissions and a local SharedPreferences URI index for the first MVP.
+- A local SharedPreferences index of copied video paths.
+- Imported media copied from the selected document URI into `filesDir/media/videos/` on an IO dispatcher.
+- Media3 playback and playback-position keys use the app-private file, not the original provider URI.
 
 ## Planned next steps
 
@@ -19,8 +21,8 @@
 
 ## Offline and privacy boundary
 
-The Android manifest intentionally declares no INTERNET permission. Local playback uses document URIs selected by the user. A provider that exposes cloud-only files may still require connectivity; PLAY cannot make a cloud-only source available offline.
+The Android manifest intentionally declares no INTERNET permission. Import reads the selected document URI once and stores a complete copy in app-private storage. If the selected provider exposes a cloud-only file, connectivity may be required during that initial copy; playback of a completed import is local.
 
 ## Storage behavior
 
-PLAY does not copy imported media. It stores URI references and requests persistable read access. Users remain responsible for keeping original files available.
+PLAY stores imported media under `filesDir/media/videos/` and persists each copied file's path in SharedPreferences. Deleting or moving the original gallery file does not affect the imported copy. Clearing PLAY's app data or uninstalling PLAY removes these private copies.

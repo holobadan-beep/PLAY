@@ -1,7 +1,6 @@
 package id.play.videoplayer
 
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
@@ -46,6 +45,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -59,9 +59,14 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import java.io.File
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private data class LocalVideo(
-    val uri: Uri,
+    val file: File,
     val name: String
 )
 
@@ -80,6 +85,7 @@ private fun PlayApp() {
         context.getSharedPreferences("play_library", Context.MODE_PRIVATE)
     }
     val videos = remember { mutableStateListOf<LocalVideo>() }
+    val importScope = rememberCoroutineScope()
     var selectedVideo by remember { mutableStateOf<LocalVideo?>(null) }
     var currentTab by remember { mutableStateOf("Library") }
     var themeMode by remember {
@@ -87,32 +93,49 @@ private fun PlayApp() {
     }
 
     LaunchedEffect(Unit) {
-        val saved = preferences.getStringSet("video_uris", emptySet()).orEmpty()
+        val saved = preferences.getStringSet("video_files", emptySet()).orEmpty()
         saved.forEach { raw ->
-            runCatching {
-                val uri = Uri.parse(raw)
-                videos.add(LocalVideo(uri, displayName(context, uri)))
+            val file = File(raw)
+            if (file.isFile) {
+                videos.add(LocalVideo(file, file.name.substringAfter('_', file.name)))
             }
         }
+
+        // Migrate entries saved by the earlier URI-reference MVP when access is still available.
+        val legacyUris = preferences.getStringSet("video_uris", emptySet()).orEmpty()
+        legacyUris.forEach { raw ->
+            val migrated = runCatching {
+                withContext(Dispatchers.IO) {
+                    copyVideoToPrivateStorage(context, Uri.parse(raw))
+                }
+            }.getOrNull()
+            if (migrated != null && videos.none { it.file.absolutePath == migrated.first.absolutePath }) {
+                videos.add(LocalVideo(migrated.first, migrated.second))
+            }
+        }
+
+        preferences.edit()
+            .putStringSet("video_files", videos.map { it.file.absolutePath }.toSet())
+            .remove("video_uris")
+            .apply()
     }
 
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
-        uris.forEach { uri ->
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
+        importScope.launch {
+            uris.forEach { uri ->
+                val imported = withContext(Dispatchers.IO) {
+                    copyVideoToPrivateStorage(context, uri)
+                }
+                if (imported != null && videos.none { it.file.absolutePath == imported.first.absolutePath }) {
+                    videos.add(LocalVideo(imported.first, imported.second))
+                }
             }
-            if (videos.none { it.uri == uri }) {
-                videos.add(LocalVideo(uri, displayName(context, uri)))
-            }
+            preferences.edit()
+                .putStringSet("video_files", videos.map { it.file.absolutePath }.toSet())
+                .apply()
         }
-        preferences.edit()
-            .putStringSet("video_uris", videos.map { it.uri.toString() }.toSet())
-            .apply()
     }
 
     val systemDark = isSystemInDarkTheme()
@@ -241,7 +264,7 @@ private fun HomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(videos.reversed(), key = { it.uri.toString() }) { video ->
+                items(videos.reversed(), key = { it.file.absolutePath }) { video ->
                     VideoCard(video = video, onClick = { onOpen(video) })
                 }
             }
@@ -288,7 +311,7 @@ private fun LibraryScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(videos, key = { it.uri.toString() }) { video ->
+                items(videos, key = { it.file.absolutePath }) { video ->
                     VideoCard(video = video, onClick = { onOpen(video) })
                 }
             }
@@ -343,21 +366,21 @@ private fun VideoScreen(video: LocalVideo, onBack: () -> Unit) {
     val preferences = remember {
         context.getSharedPreferences("play_library", Context.MODE_PRIVATE)
     }
-    var muted by remember(video.uri) { mutableStateOf(false) }
-    var speed by remember(video.uri) { mutableStateOf(1f) }
-    val player = remember(video.uri) {
+    var muted by remember(video.file.absolutePath) { mutableStateOf(false) }
+    var speed by remember(video.file.absolutePath) { mutableStateOf(1f) }
+    val player = remember(video.file.absolutePath) {
         ExoPlayer.Builder(context).build().apply {
-            setMediaItem(MediaItem.fromUri(video.uri))
-            seekTo(preferences.getLong("position_${video.uri}", 0L))
+            setMediaItem(MediaItem.fromUri(Uri.fromFile(video.file)))
+            seekTo(preferences.getLong("position_${video.file.absolutePath}", 0L))
             prepare()
             playWhenReady = true
         }
     }
 
-    DisposableEffect(player, video.uri) {
+    DisposableEffect(player, video.file.absolutePath) {
         onDispose {
             preferences.edit()
-                .putLong("position_${video.uri}", player.currentPosition)
+                .putLong("position_${video.file.absolutePath}", player.currentPosition)
                 .apply()
             player.release()
         }
@@ -448,7 +471,7 @@ private fun SettingsScreen(
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            "Imported files stay in their original location. Removing or moving a source file can make its saved reference unavailable.",
+            "Imported videos are copied into PLAY's private storage, so deleting the original gallery file will not remove your PLAY copy.",
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
@@ -475,6 +498,32 @@ private fun EmptyState(
             Spacer(Modifier.height(18.dp))
             Button(onClick = action) { Text("Import videos") }
         }
+    }
+}
+
+private fun copyVideoToPrivateStorage(context: Context, uri: Uri): Pair<File, String>? {
+    val originalName = displayName(context, uri)
+    val safeName = originalName.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "video" }
+    val directory = File(context.filesDir, "media/videos")
+    if (!directory.exists() && !directory.mkdirs()) return null
+
+    val destination = File(directory, "${UUID.randomUUID()}_$safeName")
+    return try {
+        val input = context.contentResolver.openInputStream(uri) ?: return null
+        input.use { source ->
+            destination.outputStream().buffered().use { output ->
+                source.copyTo(output, 1024 * 1024)
+            }
+        }
+        if (!destination.isFile || destination.length() == 0L) {
+            destination.delete()
+            null
+        } else {
+            destination to originalName
+        }
+    } catch (_: Exception) {
+        destination.delete()
+        null
     }
 }
 
