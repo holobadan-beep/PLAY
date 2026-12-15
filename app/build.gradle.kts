@@ -5,7 +5,11 @@ plugins {
 
 android {
     namespace = "id.play.videoplayer"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         applicationId = "id.play.videoplayer"
